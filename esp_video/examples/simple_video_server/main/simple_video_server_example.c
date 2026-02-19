@@ -81,7 +81,8 @@ static void tcp_stream_task(void *args)
     dest_addr.sin_port = htons(TARGET_PORT);
 
     while (1) { // Connection Retry Loop
-        ESP_LOGI(TAG, "TCP: Attempting to connect to %s:%d...", TARGET_IP, TARGET_PORT);
+        //CHANGE TO DHCP CLIENT VIA ESP_NETIF
+        ESP_LOGI(TAG, "TCP: Attempting to connect to %s:%d...", TARGET_IP, TARGET_PORT); //expanded preprocessor macro for logging. #define ESP_LOGI(tag, fmt, ...) is mapped from esp_log_write(ESP_LOG_INFO, tag, fmt, ##__VA_ARGS__)
         
         int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
         if (sock < 0) {
@@ -107,21 +108,29 @@ static void tcp_stream_task(void *args)
             bool locked = false;
 
             // A. Capture Frame
-            memset(&buf, 0, sizeof(buf));
+            memset(&buf, 0, sizeof(buf)); //allocate the sizeof the v4l2 (video4linux) struct into memory
             buf.type   = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-            buf.memory = V4L2_MEMORY_MMAP;
-
-            if (ioctl(video->fd, VIDIOC_DQBUF, &buf) != 0) {
-                vTaskDelay(pdMS_TO_TICKS(10));
+            buf.memory = V4L2_MEMORY_MMAP; //memory mapping device memory to application's address space. Only points to, no data copying
+            /*
+            ioctl is actually linux native api, which does calls between kernel -> drivers -> application. Ioctl is used in cases where the kernel 
+            does not support a system call for the driver or does not have a default system call to communicate with the driver. Since freeRTOS doesn't have a kernel,
+            this ioctl is actually a shim made by ESP to mimic ioctl in linux with a kernel. 
+            args: - file descriptor of v4l, used only for single buffer video frame streaming model (entire frame of video, YUV, packed into ONE contiguous buffer as opposed to separate)
+                  - command to tell driver to execute (VIDIOC_DQBUF dequeues buffer from v4l2_buffer aka, the camera stream 
+                  - pointer to var type called by command)
+            */
+            if (ioctl(video->fd, VIDIOC_DQBUF, &buf) != 0) { 
+                vTaskDelay(pdMS_TO_TICKS(10)); //give some time for buffer to be filled from camera driver
                 continue;
             }
 
             // B. Handle JPEG vs Raw
-            if (video->pixel_format == V4L2_PIX_FMT_JPEG) {
+            //TODO change to HEVC: V4L2_PIX_FMT_HEVC 
+            if (video->pixel_format == V4L2_PIX_FMT_JPEG) { 
                 final_buffer = video->buffer[buf.index];
                 final_size = buf.bytesused;
             } else {
-                if (xSemaphoreTake(video->sem, portMAX_DELAY) == pdPASS) {
+                if (xSemaphoreTake(video->sem, portMAX_DELAY) == pdPASS) { //handles non jpeg incoming stream, takes sempahore to encode to jpeg
                     locked = true;
                     if (example_encoder_process(video->encoder_handle, 
                                                 video->buffer[buf.index], video->buffer_size,

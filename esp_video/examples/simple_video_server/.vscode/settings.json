@@ -1,5 +1,6 @@
 {
-    "idf.port": "/dev/tty.usbmodem5AB01718871",
+    "idf.port": "/dev/ttyACM0",
     "idf.flashType": "JTAG",
-    "idf.currentSetup": "/Users/Bill/esp/v5.5.1/esp-idf"
+    "idf.currentSetup": "/mnt/AI_SSD/projects/capstone/esp/esp-idf",
+    "cmake.sourceDirectory": "${workspaceFolder}"
 }
